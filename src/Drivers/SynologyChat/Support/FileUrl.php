@@ -45,7 +45,11 @@ final class FileUrl
 
             return Storage::disk($disk)->temporaryUrl($path, now()->addMinutes($ttlMinutes));
         } catch (Throwable $exception) {
-            throw new DriverException("첨부 [{$attachment->label()}]의 URL 을 만들 수 없습니다. 첨부 디스크가 임시 URL 을 지원하고 NAS 에서 그 주소에 접속할 수 있는지 확인하세요.", 0, $exception);
+            throw new DriverException(
+                "Failed to generate a URL for attachment [{$attachment->label()}]. Make sure the storage disk supports temporary URLs and the NAS can reach them.",
+                0,
+                $exception,
+            );
         }
     }
 }

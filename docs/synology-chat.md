@@ -56,6 +56,9 @@ Run `php artisan converse:setup office-chat` to check the NAS address and token 
 bot's user list. The command writes the connection's `OFFICE_CHAT_URL` and
 `OFFICE_CHAT_BOT_TOKEN` variables to `.env` and prints the outgoing URL.
 
+WebAPI exception messages identify the failed operation in English and include diagnostic
+details when available. The driver replaces the bot token with `[redacted]` in those messages.
+
 ## Messages and files
 
 - Each conversation targets a Chat user ID. Messages are direct messages and count as mentions.

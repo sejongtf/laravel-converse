@@ -101,8 +101,7 @@ describe('call', function () {
         expect($exception)->toBeInstanceOf(DriverException::class)
             ->and($exception->getCode())->toBe(105)
             ->and($exception->getMessage())->toContain('SYNO.Chat.External.chatbot')
-            ->and($exception->getMessage())->toContain('105')
-            ->and($exception->getMessage())->toContain('no permission');
+            ->and($exception->getMessage())->toContain('DSM error code 105 (no permission). Permission denied.');
     });
 
     it('rejects a response that is not a WebAPI envelope', function (mixed $body, int $status, string $message) {
@@ -113,8 +112,8 @@ describe('call', function () {
         expect($exception)->toBeInstanceOf(DriverException::class)
             ->and($exception->getMessage())->toContain($message);
     })->with([
-        'html page' => ['<html>login</html>', 200, '형식이 아닙니다'],
-        'json without success' => [['data' => []], 200, '형식이 아닙니다'],
+        'html page' => ['<html>login</html>', 200, 'Unexpected WebAPI response format.'],
+        'json without success' => [['data' => []], 200, 'Unexpected WebAPI response format.'],
         'server error' => ['oops', 502, 'HTTP 502'],
     ]);
 
@@ -123,7 +122,7 @@ describe('call', function () {
 
         expect(webApiFailure(fn () => webApiClient()->call('SYNO.Chat.External', 2, 'chatbot'))->getMessage())
             ->not->toContain(CHAT_BOT_TOKEN)
-            ->toContain('[토큰]');
+            ->toContain('[redacted]');
     });
 
     it('turns a connection failure into a driver exception without the token', function () {
@@ -132,20 +131,29 @@ describe('call', function () {
         $exception = webApiFailure(fn () => webApiClient()->call('SYNO.Chat.External', 2, 'chatbot'));
 
         expect($exception)->toBeInstanceOf(DriverException::class)
-            ->and($exception->getMessage())->toContain('연결하지 못했습니다')
+            ->and($exception->getMessage())->toContain('Failed to connect to Synology WebAPI')
             ->and($exception->getMessage())->not->toContain(CHAT_BOT_TOKEN);
     });
 
-    it('reports rate limiting so Converse can retry later', function (mixed $response, int $retryAfter) {
+    it('reports rate limiting so Converse can retry later', function (mixed $response, int $retryAfter, string $message) {
         Http::fake(['nas.test:5001/*' => $response]);
 
         $exception = webApiFailure(fn () => webApiClient()->call('SYNO.Chat.External', 2, 'chatbot'));
 
         expect($exception)->toBeInstanceOf(RateLimitedException::class)
-            ->and($exception->retryAfter())->toBe($retryAfter);
+            ->and($exception->retryAfter())->toBe($retryAfter)
+            ->and($exception->getMessage())->toBe($message);
     })->with([
-        'create post too fast' => [fn () => Http::response(['success' => false, 'error' => ['code' => 411, 'errors' => 'create post too fast']]), Client::RATE_LIMIT_RETRY_AFTER],
-        'HTTP 429 with Retry-After' => [fn () => Http::response('', 429, ['Retry-After' => '7']), 7],
+        'create post too fast' => [
+            fn () => Http::response(['success' => false, 'error' => ['code' => 411, 'errors' => 'create post too fast']]),
+            Client::RATE_LIMIT_RETRY_AFTER,
+            'Rate limit exceeded for Synology WebAPI [SYNO.Chat.External.chatbot] (create post too fast).',
+        ],
+        'HTTP 429 with Retry-After' => [
+            fn () => Http::response('', 429, ['Retry-After' => '7']),
+            7,
+            'Rate limit exceeded for Synology WebAPI [SYNO.Chat.External.chatbot].',
+        ],
     ]);
 });
 

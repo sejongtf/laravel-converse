@@ -37,7 +37,7 @@ final class Client
     /** 속도 제한 응답에 대기 시간이 없을 때 다시 시도하기까지 기다리는 시간(초) */
     public const int RATE_LIMIT_RETRY_AFTER = 2;
 
-    protected const string MASK = '[토큰]';
+    protected const string MASK = '[redacted]';
 
     public function __construct(
         private readonly string $url,
@@ -168,7 +168,7 @@ final class Client
             return $request->post($this->endpoint(), $form);
         } catch (Throwable $exception) {
             throw new DriverException(
-                $this->mask("Synology WebAPI [{$api}.{$method}]에 연결하지 못했습니다: {$exception->getMessage()} NAS 주소(url)와 TLS 설정(verify)을 확인하세요."),
+                $this->mask("Failed to connect to Synology WebAPI [{$api}.{$method}] ({$exception->getMessage()}). Check the NAS URL (url) and TLS settings (verify)."),
                 0,
                 $exception,
             );
@@ -208,21 +208,22 @@ final class Client
 
         if ($response->tooManyRequests() || ($detail !== null && stripos($detail, 'too fast') !== false)) {
             $retryAfter = $response->header('Retry-After');
+            $message = "Rate limit exceeded for Synology WebAPI [{$api}.{$method}]".($detail === null ? '' : " ({$detail})").'.';
 
             return new RateLimitedException(
-                $this->mask("Synology WebAPI [{$api}.{$method}]가 요청이 너무 잦다고 거절했습니다: {$detail}"),
+                $this->mask($message),
                 $response,
                 is_numeric($retryAfter) ? max(1, (int) $retryAfter) : self::RATE_LIMIT_RETRY_AFTER,
             );
         }
 
         $reason = match (true) {
-            $code !== null => "DSM 오류 코드 {$code}".($detail === null ? '' : " ({$detail})").'. '.$this->hint($code),
-            $error === null && ! $response->successful() => "HTTP {$response->status()} 응답을 받았습니다. NAS 주소(url)가 Chat 이 설치된 DSM 인지 확인하세요.",
-            default => 'WebAPI 응답 형식이 아닙니다. NAS 주소(url)가 Chat 이 설치된 DSM 인지 확인하세요.',
+            $code !== null => "DSM error code {$code}".($detail === null ? '' : " ({$detail})").'. '.$this->hint($code),
+            $error === null && ! $response->successful() => "Received HTTP {$response->status()}. Check that the NAS URL (url) points to a DSM installation running Synology Chat.",
+            default => 'Unexpected WebAPI response format. Check that the NAS URL (url) points to a DSM installation running Synology Chat.',
         };
 
-        return new DriverException($this->mask("Synology WebAPI [{$api}.{$method}] 요청이 실패했습니다: {$reason}"), $code ?? 0);
+        return new DriverException($this->mask("Synology WebAPI request [{$api}.{$method}] failed. {$reason}"), $code ?? 0);
     }
 
     /**
@@ -231,11 +232,11 @@ final class Client
     protected function hint(int $code): string
     {
         return match ($code) {
-            101, 114, 120 => '요청 파라미터가 잘못되었습니다.',
-            102, 103, 104 => 'API 를 찾을 수 없습니다. Chat 패키지가 실행 중이고 NAS 주소(url)가 맞는지 확인하세요.',
-            105 => '권한이 없습니다. 토큰과 봇이 활성화되어 있는지 확인하세요.',
-            109, 110, 111, 117, 118 => 'NAS 가 바쁘거나 네트워크가 불안정합니다. 잠시 뒤 다시 시도하세요.',
-            default => '토큰과 NAS 주소(url)를 확인하세요.',
+            101, 114, 120 => 'Invalid request parameters.',
+            102, 103, 104 => 'API unavailable. Check the NAS URL (url) and make sure the Synology Chat package is running.',
+            105 => 'Permission denied. Check the bot token and make sure the bot is enabled.',
+            109, 110, 111, 117, 118 => 'The NAS may be busy or the network may be unstable. Try again shortly.',
+            default => 'Check the bot token and NAS URL (url).',
         };
     }
 

@@ -43,6 +43,8 @@ Converse::agent('assistant', Assistant::class)->connection('office-chat');
   It checks access to the Chat user list, writes the URL and bot token to the
   app's `.env`, and prints the webhook URL. Set that URL manually under
   **Integration → Bots** in Synology Chat.
+- When diagnosing a WebAPI failure, look for the operation in the English
+  exception message. The driver replaces the bot token with `[redacted]`.
 - Set the outgoing bot URL and the slash command URLs to
   `https://app.example.com/converse/assistant/office-chat`. The final segment is
   the connection name. Use the bot token for messages and button callbacks.

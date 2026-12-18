@@ -544,7 +544,7 @@ describe('downloadAttachment', function () {
             chatDriver()->downloadAttachment(new Attachment(AttachmentType::Document, id: '1'), 1024, 30);
             $this->fail('Expected an AttachmentException.');
         } catch (AttachmentException $exception) {
-            expect($exception->getMessage())->toContain('게시물 [1]')
+            expect($exception->getMessage())->toContain('Failed to download the attachment for Synology Chat post [1].')
                 ->and($exception->getMessage())->toContain('117')
                 ->and($exception->getCode())->toBe(117)
                 ->and($exception->getMessage())->not->toContain(CHAT_BOT_TOKEN);

@@ -189,13 +189,17 @@ class SynologyChatDriver extends Driver implements KeysAccounts, ProvidesSetup, 
         $postId = Value::id($attachment->id());
 
         if ($postId === null) {
-            throw new AttachmentException('Synology Chat 첨부에 게시물 ID 가 없습니다.');
+            throw new AttachmentException('The Synology Chat attachment is missing a post ID.');
         }
 
         try {
             return $this->api()->downloadPostFile((int) $postId, $maxBytes, $timeout);
         } catch (DriverException $exception) {
-            throw new AttachmentException("Synology Chat 게시물 [{$postId}]의 첨부를 내려받지 못했습니다. {$exception->getMessage()}", (int) $exception->getCode(), $exception);
+            throw new AttachmentException(
+                "Failed to download the attachment for Synology Chat post [{$postId}]. {$exception->getMessage()}",
+                (int) $exception->getCode(),
+                $exception,
+            );
         }
     }
 
@@ -204,7 +208,7 @@ class SynologyChatDriver extends Driver implements KeysAccounts, ProvidesSetup, 
         $userId = Value::id($recipient) ?? $this->findUser($recipient)?->id();
 
         if ($userId === null) {
-            throw new DriverException("Synology Chat 사용자 [{$recipient}]를 찾을 수 없습니다. 사용자 ID 나 사용자 이름을 확인하세요.");
+            throw new DriverException("Could not find Synology Chat user [{$recipient}]. Check the user ID or username.");
         }
 
         return new Thread($this->connection(), $userId, directMessage: true);
@@ -297,7 +301,7 @@ class SynologyChatDriver extends Driver implements KeysAccounts, ProvidesSetup, 
         $userId = Value::id($thread->channel()->id());
 
         if ($userId === null) {
-            throw new DriverException("Synology Chat 대화 [{$thread->channel()->id()}]는 사용자 ID 가 아닙니다. 챗봇은 사용자와의 1:1 대화로만 보낼 수 있습니다.");
+            throw new DriverException("Invalid user ID [{$thread->channel()->id()}] for a Synology Chat conversation. Bots can only send direct messages to individual users.");
         }
 
         // 수신자가 한 명이므로 스레드 답글이 된다(여럿이면 `cannot set threadID and broadcast`).
@@ -315,7 +319,9 @@ class SynologyChatDriver extends Driver implements KeysAccounts, ProvidesSetup, 
 
         // 수신자별 실패(권한 없음, 차단 등)는 호출이 성공한 채 `fail` 에만 담긴다.
         if (! is_scalar($postId) && ! empty($data['fail'])) {
-            throw new DriverException("Synology Chat 사용자 [{$userId}]에게 메시지를 보내지 못했습니다: ".json_encode($data['fail'], JSON_UNESCAPED_UNICODE).' 봇이 그 사용자에게 보낼 권한이 있는지 확인하세요.');
+            $detail = json_encode($data['fail'], JSON_UNESCAPED_UNICODE);
+
+            throw new DriverException("Failed to send a message to Synology Chat user [{$userId}] ({$detail}). Check that the bot has permission to message this user.");
         }
 
         if (is_scalar($postId)) {
@@ -358,7 +364,7 @@ class SynologyChatDriver extends Driver implements KeysAccounts, ProvidesSetup, 
         $url = Client::baseUrl(Value::string($this->config['url'] ?? null));
 
         if ($url === null) {
-            throw new DriverException("Synology Chat 연결 [{$this->connection()}]의 url 이 없거나 http(s) 주소가 아닙니다. Chat 이 설치된 NAS 주소(예: https://nas.example.com:5001)를 넣으세요.");
+            throw new DriverException("Synology Chat connection [{$this->connection()}] requires a valid HTTP or HTTPS url. Set it to the address of the NAS running Synology Chat, such as https://nas.example.com:5001.");
         }
 
         return new ExternalApi(new Client($url, $this->botToken(), $this->tlsVerify(), $this->timeout()));
@@ -437,7 +443,7 @@ class SynologyChatDriver extends Driver implements KeysAccounts, ProvidesSetup, 
         $token = $this->token('bot_token');
 
         if ($token === '') {
-            throw new DriverException("Synology Chat 연결 [{$this->connection()}]에 bot_token 이 설정되지 않았습니다.");
+            throw new DriverException("Synology Chat connection [{$this->connection()}] is missing the bot_token setting.");
         }
 
         return $token;
