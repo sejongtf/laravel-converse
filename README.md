@@ -1,5 +1,8 @@
 # Laravel Converse Extensions
 
+[![Latest stable version on Packagist](https://img.shields.io/packagist/v/sejongtf/laravel-converse)](https://packagist.org/packages/sejongtf/laravel-converse)
+[![Total downloads on Packagist](https://img.shields.io/packagist/dt/sejongtf/laravel-converse)](https://packagist.org/packages/sejongtf/laravel-converse)
+
 Drivers and extensions for [Laravel Converse](https://github.com/laravel/converse).
 The `synology-chat` driver connects Converse bots to Synology Chat 2.x for direct
 messages, threaded replies, slash commands, interactive buttons, and file transfers.
