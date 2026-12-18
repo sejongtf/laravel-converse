@@ -57,7 +57,7 @@ Run `php artisan boost:update` to refresh installed skills. See the
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, checks, and pull requests.
+See [CONTRIBUTING.md](https://github.com/sejongtf/laravel-converse/blob/HEAD/CONTRIBUTING.md) for local setup, checks, and pull requests.
 
 ## License
 
