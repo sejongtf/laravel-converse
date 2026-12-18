@@ -13,13 +13,16 @@ messages, threaded replies, slash commands, interactive buttons, and file transf
 
 ## Installation
 
-From your Laravel application's root, add the source repository and require the
-`0.x` development branch. Composer needs access to the GitHub repository.
+From your Laravel application's root, install the package from
+[Packagist](https://packagist.org/packages/sejongtf/laravel-converse).
 
 ```bash
-composer config repositories.sejongtf-laravel-converse vcs https://github.com/sejongtf/laravel-converse.git
-composer require 'sejongtf/laravel-converse:0.x-dev'
+composer require sejongtf/laravel-converse
 ```
+
+If you added the VCS repository to install `0.x-dev`, remove that entry with
+`composer config --unset repositories.sejongtf-laravel-converse` before running
+the install command above.
 
 Laravel auto-discovers the service provider and registers `synology-chat`. If you
 are setting up Converse in the app for the first time, run
