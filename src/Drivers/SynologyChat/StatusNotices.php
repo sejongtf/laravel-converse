@@ -10,7 +10,7 @@ use Laravel\Converse\Thread;
 use Throwable;
 
 /**
- * Thread 마다 "처리 중" 문구를 이미 보냈는지 기억한다.
+ * Thread 마다 처리 시작 문구를, 이벤트 ID 마다 수신 문구를 이미 보냈는지 기억한다.
  *
  * Converse 는 처리를 시작할 때 상태를 `null` 로 바꾸고, 끝나면 `Idle` 로 되돌린다. 그 사이에 에이전트의
  * `UpdateStatus` 도구가 다시 `null` 을 넘길 수 있는데, Chat 은 보낸 게시물을 지울 수 없으므로 한 번 실행에
@@ -30,29 +30,34 @@ final class StatusNotices
     ) {}
 
     /**
-     * 이 Thread 에 아직 보내지 않았으면 보냈다고 표시하고 `true` 를 돌려준다.
+     * 아직 보내지 않은 문구면 캐시에 표시하고 `true` 를 돌려준다.
      */
-    public function claim(Thread $thread): bool
+    public function claim(Thread $thread, ?string $eventId = null): bool
     {
         try {
-            return $this->cache()->add($this->key($thread), true, self::TTL_SECONDS);
+            return $this->cache()->add($this->key($thread, $eventId), true, self::TTL_SECONDS);
         } catch (Throwable) {
             return true;
         }
     }
 
-    public function release(Thread $thread): void
+    public function release(Thread $thread, ?string $eventId = null): void
     {
         try {
-            $this->cache()->forget($this->key($thread));
+            $this->cache()->forget($this->key($thread, $eventId));
         } catch (Throwable) {
             // 위 설명대로 무시한다. 표시는 TTL 이 지나면 사라진다.
         }
     }
 
-    private function key(Thread $thread): string
+    private function key(Thread $thread, ?string $eventId): string
     {
-        return 'converse:'.SynologyChatDriver::DRIVER.":{$this->connection}:status:{$thread->channel()->id()}:".($thread->id() ?? 'top');
+        $prefix = 'converse:'.SynologyChatDriver::DRIVER.":{$this->connection}";
+        $target = $thread->channel()->id().':'.($thread->id() ?? 'top');
+
+        return $eventId === null
+            ? "{$prefix}:status:{$target}"
+            : "{$prefix}:received:{$target}:".hash('sha256', $eventId);
     }
 
     /**

@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -119,6 +121,7 @@ describe('button answers', function () {
     }
 
     it('rewrites the clicked post without buttons and still queues the action', function () {
+        config(['converse.connections.synology-chat.lifecycle_messages.received' => 'Received.']);
         sendApprovalCard();
 
         $this->post('/converse/assistant/synology-chat', chatButtonPayload([
@@ -134,6 +137,8 @@ describe('button answers', function () {
         Queue::assertPushed(HandleInboundEvent::class, fn (HandleInboundEvent $job): bool => $job->bot() === 'assistant'
             && $job->chatConnection() === 'synology-chat'
             && Converse::connection('synology-chat')->events($job->payload())[0] instanceof Action);
+        expect(sentChatPayloads())->toHaveCount(2)
+            ->and(sentChatPayloads()[1])->toBe(['user_ids' => [5], 'text' => 'Received.']);
     });
 
     it('keeps attachment text and other attachments of a raw payload', function () {
@@ -163,9 +168,13 @@ describe('button answers', function () {
     });
 
     it('leaves the post alone when the sent post is not cached', function () {
+        config(['converse.connections.synology-chat.lifecycle_messages.received' => 'Received.']);
+        fakeChatApi();
+
         $this->post('/converse/assistant/synology-chat', chatButtonPayload())->assertNoContent();
 
         Queue::assertPushed(HandleInboundEvent::class, 1);
+        expect(sentChatPayloads())->toBe([['user_ids' => [5], 'text' => 'Received.']]);
     });
 
     it('does not cache posts without buttons', function () {
@@ -804,11 +813,85 @@ describe('threads', function () {
     });
 });
 
+describe('receipt messages', function () {
+    beforeEach(function () {
+        config(['converse.connections.synology-chat.lifecycle_messages' => [
+            'received' => 'Received.',
+            'processing_started' => 'Working on it…',
+        ]]);
+        Queue::fake();
+        Converse::bot('assistant')->connections(['synology-chat']);
+    });
+
+    it('sends the receipt to the original thread after the webhook response', function () {
+        fakeChatApi();
+
+        $kernel = app(Kernel::class);
+        $request = Request::create('/converse/assistant/synology-chat', 'POST', chatMessagePayload(['thread_id' => '42']));
+        $response = $kernel->handle($request);
+
+        expect($response->getStatusCode())->toBe(204);
+        Queue::assertPushed(HandleInboundEvent::class, 1);
+        Http::assertNothingSent();
+
+        $kernel->terminate($request, $response);
+        expect(sentChatPayloads())->toBe([['user_ids' => [5], 'thread_id' => 42, 'text' => 'Received.']]);
+
+        chatThread('5', '42')->updateStatus();
+        expect(array_column(sentChatPayloads(), 'text'))->toBe(['Received.', 'Working on it…']);
+    });
+
+    it('only sends one receipt per event id for repeated webhooks', function () {
+        fakeChatApi();
+
+        $this->post('/converse/assistant/synology-chat', chatMessagePayload())->assertNoContent();
+        $this->post('/converse/assistant/synology-chat', chatMessagePayload())->assertNoContent();
+        $this->post('/converse/assistant/synology-chat', chatMessagePayload(['post_id' => '1234']))->assertNoContent();
+
+        expect(array_column(sentChatPayloads(), 'text'))->toBe(['Received.', 'Received.']);
+    });
+
+    it('sends receipts only for authenticated and recognized events', function () {
+        Http::fake();
+
+        $this->post('/converse/assistant/synology-chat', chatMessagePayload(['token' => 'wrong-token']))->assertNotFound();
+        $this->post('/converse/assistant/synology-chat', chatMessagePayload(['user_id' => '']))->assertNoContent();
+        $this->post('/converse/assistant/synology-chat', chatButtonPayload(['token' => CHAT_SLASH_TOKEN]))->assertNoContent();
+
+        Http::assertNothingSent();
+    });
+
+    it('sends slash command receipts to the bot conversation', function () {
+        fakeChatApi();
+
+        $this->post('/converse/assistant/synology-chat', chatMessagePayload([
+            'token' => CHAT_SLASH_TOKEN,
+            'channel_id' => '42',
+            'trigger_word' => '/help',
+            'text' => '/help',
+        ]))->assertNoContent();
+
+        expect(sentChatPayloads())->toBe([['user_ids' => [5], 'text' => 'Received.']]);
+    });
+
+    it('reports receipt failures and can send the receipt on a repeated webhook', function () {
+        Exceptions::fake();
+        Http::fake(['nas.test:5001/*' => Http::sequence()->pushStatus(429)->push(chatOk())]);
+
+        $this->post('/converse/assistant/synology-chat', chatMessagePayload())->assertNoContent();
+        $this->post('/converse/assistant/synology-chat', chatMessagePayload())->assertNoContent();
+
+        Queue::assertPushed(HandleInboundEvent::class, 2);
+        Exceptions::assertReported(RateLimitedException::class);
+        expect(array_column(sentChatPayloads(), 'text'))->toBe(['Received.', 'Received.']);
+    });
+});
+
 describe('status', function () {
     beforeEach(fn () => fakeChatApi(['succ' => ['user_id_post_map' => ['5' => 1234]]]));
 
     it('posts the status message when Converse starts working', function (?ThreadStatus $status) {
-        chatDriver(['status_message' => 'Working on it…'])->updateStatus(chatThread(), $status);
+        chatDriver(['lifecycle_messages' => ['processing_started' => ' Working on it… ']])->updateStatus(chatThread(), $status);
 
         expect(sentChatPayloads())->toBe([['user_ids' => [5], 'text' => 'Working on it…']]);
     })->with([
@@ -817,13 +900,13 @@ describe('status', function () {
     ]);
 
     it('posts the status message to the thread', function () {
-        chatDriver(['status_message' => 'Working on it…'])->updateStatus(chatThread('5', '42'));
+        chatDriver(['lifecycle_messages' => ['processing_started' => 'Working on it…']])->updateStatus(chatThread('5', '42'));
 
         expect(sentChatPayloads())->toBe([['user_ids' => [5], 'thread_id' => 42, 'text' => 'Working on it…']]);
     });
 
     it('ignores step statuses and idle', function (ThreadStatus|string $status) {
-        chatDriver(['status_message' => 'Working on it…'])->updateStatus(chatThread(), $status);
+        chatDriver(['lifecycle_messages' => ['processing_started' => 'Working on it…']])->updateStatus(chatThread(), $status);
 
         Http::assertNothingSent();
     })->with([
@@ -832,7 +915,7 @@ describe('status', function () {
     ]);
 
     it('posts once per run and thread', function () {
-        $driver = chatDriver(['status_message' => 'Working on it…']);
+        $driver = chatDriver(['lifecycle_messages' => ['processing_started' => 'Working on it…']]);
 
         $driver->updateStatus(chatThread());
         $driver->updateStatus(chatThread());
@@ -847,20 +930,21 @@ describe('status', function () {
         ]);
     });
 
-    it('stays silent without a status message', function (mixed $message) {
-        chatDriver(['status_message' => $message])->updateStatus(chatThread());
+    it('stays silent without a processing started message', function (array $messages) {
+        chatDriver(['lifecycle_messages' => $messages])->updateStatus(chatThread());
 
         Http::assertNothingSent();
     })->with([
-        'missing' => [null],
-        'false' => [false],
-        'empty' => [''],
-        'blank' => ['  '],
-        'not a string' => [true],
+        'missing' => [['received' => 'Received.']],
+        'null' => [['processing_started' => null]],
+        'false' => [['processing_started' => false]],
+        'empty' => [['processing_started' => '']],
+        'blank' => [['processing_started' => '  ']],
+        'array' => [['processing_started' => ['resolver' => 'SomeClass']]],
     ]);
 
     it('is used by Converse when a run starts and ends', function () {
-        config(['converse.connections.synology-chat.status_message' => 'Working on it…']);
+        config(['converse.connections.synology-chat.lifecycle_messages.processing_started' => 'Working on it…']);
 
         chatThread()->updateStatus();
         chatThread()->updateStatus('Running search...');

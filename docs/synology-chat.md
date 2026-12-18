@@ -16,7 +16,10 @@ Add a named connection under `connections` in `config/converse.php`.
     'verify' => true,
     'timeout' => 30,
     'max_length' => 2000,
-    'status_message' => env('OFFICE_CHAT_STATUS_MESSAGE', false),
+    'lifecycle_messages' => [
+        'received' => '확인했습니다.',
+        'processing_started' => '처리를 시작했습니다.',
+    ],
     'cache_store' => null,
 ],
 ```
@@ -28,10 +31,14 @@ Add a named connection under `connections` in `config/converse.php`.
 - `verify` defaults to TLS certificate verification and accepts a CA bundle path or `false`.
 - `timeout` sets the WebAPI timeout in seconds. `max_length` sets the text length at which
   replies are split. Buttons and other payload fields go on the last part.
-- `status_message` is optional. Set it to a string such as `확인했습니다. 처리 중입니다…` to post an
-  acknowledgement once per run when Converse starts processing a message.
+- `lifecycle_messages` is optional. `received` posts an acknowledgement after Laravel sends a
+  successful HTTP response to a message, slash command, or button webhook. `processing_started`
+  posts once per run when Converse starts the agent. If the agent starts immediately, the two
+  posts can arrive in either order.
+- Each stage accepts a non-empty string. Omitting a stage or setting it to an empty string or
+  `null` disables it.
 - `cache_store` defaults to the app's cache store. Configure the web and queue processes to
-  share the store so clicks can find the original button post and its thread.
+  share the store for lifecycle message deduplication and button post lookup.
 
 Add the connection to a bot in `routes/bot.php`.
 

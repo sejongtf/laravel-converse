@@ -16,6 +16,10 @@ In the consuming Laravel app, add a named entry inside `connections` in
     'url' => env('OFFICE_CHAT_URL'),
     'bot_token' => env('OFFICE_CHAT_BOT_TOKEN'),
     'slash_tokens' => env('OFFICE_CHAT_SLASH_TOKENS'),
+    'lifecycle_messages' => [
+        'received' => 'Received.',
+        'processing_started' => 'Working on it…',
+    ],
 ],
 ```
 
@@ -64,9 +68,14 @@ Converse::directMessage('office-chat', '42', bot: 'assistant')
   other payload fields are sent with the last chunk.
 - Use a shared Laravel cache store for the app's web and queue processes.
   `cache_store` can override the app default for the connection. The
-  driver uses this store to recover a button post and its thread. After the
-  cached post expires, the action still runs at the top level of the DM.
-  Keep action handlers idempotent for repeated clicks.
+  driver uses this store to deduplicate lifecycle messages and recover a
+  button post and its thread. After the cached post expires, the action still
+  runs at the top level of the DM. Keep action handlers idempotent for repeated
+  clicks.
+- `lifecycle_messages` accepts optional strings. `received` posts after a
+  successful message, slash command, or button webhook response.
+  `processing_started` posts once when the agent starts. Omitting a stage or
+  setting it to an empty string or `null` disables it.
 - Chat downloads outgoing attachments from `file_url`. Use a URL that the NAS
   can reach or a storage disk that can generate a reachable temporary URL.
   For incoming files, Converse applies `converse.attachments.mime_types`,

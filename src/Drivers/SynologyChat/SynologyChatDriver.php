@@ -38,6 +38,9 @@ use Sejongtf\LaravelConverse\Drivers\SynologyChat\Support\Tokens;
 use Sejongtf\LaravelConverse\Drivers\SynologyChat\Support\Value;
 use Sejongtf\LaravelConverse\Drivers\SynologyChat\WebApi\Client;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
+
+use function Illuminate\Support\defer;
 
 /**
  * Synology Chat 챗봇용 Converse 드라이버.
@@ -91,6 +94,12 @@ class SynologyChatDriver extends Driver implements KeysAccounts, ProvidesSetup, 
         }
 
         $payload = $this->requestPayload($request);
+        $receipt = $this->lifecycleMessage('received');
+
+        if ($receipt !== null) {
+            defer(fn () => $this->sendReceipt($payload, $receipt));
+        }
+
         $interactive = EventFactory::interactive($payload);
 
         if ($interactive === null || $this->inbound()->action($interactive) === null) {
@@ -145,7 +154,7 @@ class SynologyChatDriver extends Driver implements KeysAccounts, ProvidesSetup, 
     }
 
     /**
-     * 처리를 시작할 때(`null`, `Thinking`) 연결 설정 `status_message` 의 문구를 그 Thread 에 보낸다.
+     * 처리를 시작할 때(`null`, `Thinking`) 설정의 `processing_started` 문구를 그 Thread 에 보낸다.
      *
      * Chat 에는 봇 토큰으로 쓸 수 있는 타이핑 표시나 반응이 없어 게시물로 알린다. 지울 수 없는 게시물이므로
      * 도구를 부를 때마다 오는 문자열 상태는 무시하고, 한 번 실행에 하나만 보낸다(`StatusNotices`). `Idle` 은
@@ -169,7 +178,7 @@ class SynologyChatDriver extends Driver implements KeysAccounts, ProvidesSetup, 
             return;
         }
 
-        $this->forThread($thread, fn (): SentMessage => $this->send($thread, ['text' => $text]));
+        $this->sendNotice($thread, $text);
     }
 
     /**
@@ -375,14 +384,52 @@ class SynologyChatDriver extends Driver implements KeysAccounts, ProvidesSetup, 
         return new StatusNotices($this->connection(), Value::string($this->config['cache_store'] ?? null));
     }
 
-    /**
-     * 처리를 시작할 때 보낼 선택 문구. 비어 있는 문자열과 `false` 는 상태 메시지를 끈다.
-     */
     protected function statusMessage(): ?string
     {
-        $message = $this->config['status_message'] ?? null;
+        return $this->lifecycleMessage('processing_started');
+    }
+
+    private function lifecycleMessage(string $stage): ?string
+    {
+        $messages = $this->config['lifecycle_messages'] ?? null;
+        $message = is_array($messages) ? ($messages[$stage] ?? null) : null;
 
         return is_string($message) ? Value::string($message) : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function sendReceipt(array $payload, string $text): void
+    {
+        $event = $this->inbound()->events($payload)[0] ?? null;
+
+        if ($event === null) {
+            return;
+        }
+
+        $thread = $event->thread();
+        $eventId = $event->eventId();
+        $notices = $this->statusNotices();
+
+        if ($eventId !== null && ! $notices->claim($thread, $eventId)) {
+            return;
+        }
+
+        try {
+            $this->sendNotice($thread, $text);
+        } catch (Throwable $exception) {
+            if ($eventId !== null) {
+                $notices->release($thread, $eventId);
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function sendNotice(Thread $thread, string $text): void
+    {
+        $this->forThread($thread, fn (): SentMessage => $this->send($thread, ['text' => $text]));
     }
 
     protected function botToken(): string
