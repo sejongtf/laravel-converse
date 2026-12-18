@@ -1,0 +1,25 @@
+# AI
+.agents/
+.ai/
+.codex/
+.claude/
+.gemini/
+.opencode/
+
+# Composer
+vendor/
+composer.lock
+
+# PHPStan
+.phpstan.cache/
+
+# Pest / PHPUnit
+phpunit.xml
+.phpunit.cache/
+.phpunit.result.cache
+.pest/
+build/
+
+.env
+auth.json
+*.local

@@ -1,0 +1,61 @@
+{
+    "name": "sejongtf/laravel-converse",
+    "description": "Extensions and drivers for Laravel Converse.",
+    "type": "library",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Minhyung Park",
+            "email": "minhyung.park@sejongtf.com"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/sejongtf/laravel-converse/issues",
+        "source": "https://github.com/sejongtf/laravel-converse"
+    },
+    "require": {
+        "php": "^8.4",
+        "ext-curl": "*",
+        "illuminate/cache": "^13.0",
+        "illuminate/contracts": "^13.0",
+        "illuminate/http": "^13.0",
+        "illuminate/support": "^13.0",
+        "laravel/converse": "^1.1",
+        "symfony/mime": "^7.4.19 || ^8.2"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.30",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Sejongtf\\LaravelConverse\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Sejongtf\\LaravelConverse\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Sejongtf\\LaravelConverse\\ConverseServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        },
+        "sort-packages": true
+    },
+    "scripts": {
+        "lint": "pint",
+        "lint:test": "pint --test",
+        "test": "pest"
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
